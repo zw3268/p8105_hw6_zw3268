@@ -55,3 +55,44 @@ baltimore_or |>
 ```
 
 Holding victim age and race fixed in Baltimore, the estimated odds of closure by arrest for cases with male victims were `r round(baltimore_or$OR, 3)` times those for cases with female victims. The 95% Wald confidence interval of `r round(baltimore_or$ci_lower, 3)` to `r round(baltimore_or$ci_upper, 3)` lies entirely below 1.
+
+### City-specific odds ratios
+
+```{r city_models}
+city_or =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    models = map(data, \(df) glm(
+      resolved ~ victim_age + victim_race + victim_sex,
+      data = df,
+      family = binomial())),
+    results = map(models, broom::tidy)) |>
+  select(-data, -models) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  mutate(
+    OR = exp(estimate),
+    ci_lower = exp(estimate - 1.96 * std.error),
+    ci_upper = exp(estimate + 1.96 * std.error)) |>
+  select(city_state, OR, ci_lower, ci_upper) |>
+  mutate(city_state = fct_reorder(city_state, OR))
+```
+
+```{r city_or_plot, fig.width = 7.5, fig.height = 12}
+city_intervals =
+  city_or |>
+  pivot_longer(ci_lower:ci_upper, values_to = "limit")
+
+ggplot(city_or, aes(y = city_state)) +
+  geom_path(aes(x = 1, group = 1), color = "grey60") +
+  geom_path(data = city_intervals, aes(x = limit, group = city_state)) +
+  geom_point(aes(x = OR)) +
+  labs(
+    title = "Adjusted odds of homicide closure by arrest: male vs. female victims",
+    x = "Adjusted odds ratio (95% Wald CI)",
+    y = "City") +
+  theme_bw()
+```
+
+The adjusted odds ratio was below 1 in `r sum(city_or$OR < 1)` of `r nrow(city_or)` cities. The 95% Wald interval lay entirely below 1 in `r sum(city_or$ci_upper < 1)` cities and included 1 in `r sum(city_or$ci_lower <= 1 & city_or$ci_upper >= 1)` cities. In most cities, then, homicides with male victims were less likely to be closed by arrest than comparable homicides with female victims. Albuquerque, NM had the highest estimated odds ratio, but its confidence interval was wide and included 1. Because many intervals overlap and include 1, the ordering of cities by point estimate should not be read as evidence that these cities truly differ from one another.
