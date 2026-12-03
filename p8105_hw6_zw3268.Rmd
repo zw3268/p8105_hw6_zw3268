@@ -130,3 +130,47 @@ weather_bootstrap =
   mutate(beta_ratio = tmin / prcp)
 ```
 
+### Bootstrap distributions
+
+```{r weather_r_squared_plot}
+weather_bootstrap |>
+  ggplot(aes(x = r.squared)) +
+  geom_density() +
+  labs(
+    title = "Bootstrap distribution of R-squared (5,000 samples)",
+    x = "Bootstrap R-squared",
+    y = "Density") +
+  theme_bw()
+```
+
+The bootstrap distribution of $\hat{R}^2$ is concentrated near 0.91 and has a single peak, with a slightly longer tail toward lower values.
+
+```{r weather_ratio_plot}
+weather_bootstrap |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_histogram(binwidth = 500) +
+  coord_cartesian(xlim = c(-15000, 15000)) +
+  labs(
+    title = "Bootstrap distribution of the tmin/prcp coefficient ratio",
+    x = "Bootstrap ratio of the tmin coefficient to the prcp coefficient",
+    y = "Count",
+    caption = "All 5,000 estimates are used; the display is zoomed to -15,000 to 15,000.") +
+  theme_bw()
+```
+
+Most coefficient ratios are negative and cluster between about -1,000 and 0, with a median of `r round(median(weather_bootstrap$beta_ratio))`, but the full distribution has long tails on both sides. The estimated precipitation coefficient sometimes approaches zero and can be positive or negative across samples. Dividing by these small coefficients produces extreme ratios, including values beyond the displayed range.
+
+### 95% bootstrap percentile intervals
+
+```{r weather_bootstrap_intervals}
+weather_bootstrap |>
+  select(`R-squared` = r.squared, `Coefficient ratio` = beta_ratio) |>
+  pivot_longer(everything(), names_to = "statistic", values_to = "estimate") |>
+  group_by(statistic) |>
+  summarize(
+    ci_lower = quantile(estimate, 0.025),
+    ci_upper = quantile(estimate, 0.975)) |>
+  knitr::kable(digits = 4)
+```
+
+The $\hat{R}^2$ interval is narrow, while the coefficient ratio interval spans a wide range of negative and positive values. The ratio is sensitive to small changes in the estimated precipitation coefficient.
