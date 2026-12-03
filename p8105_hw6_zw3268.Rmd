@@ -7,6 +7,7 @@ output: github_document
 
 ```{r setup, include = FALSE}
 library(tidyverse)
+library(p8105.datasets)
 ```
 
 ## Problem 1
@@ -96,3 +97,36 @@ ggplot(city_or, aes(y = city_state)) +
 ```
 
 The adjusted odds ratio was below 1 in `r sum(city_or$OR < 1)` of `r nrow(city_or)` cities. The 95% Wald interval lay entirely below 1 in `r sum(city_or$ci_upper < 1)` cities and included 1 in `r sum(city_or$ci_lower <= 1 & city_or$ci_upper >= 1)` cities. In most cities, then, homicides with male victims were less likely to be closed by arrest than comparable homicides with female victims. Albuquerque, NM had the highest estimated odds ratio, but its confidence interval was wide and included 1. Because many intervals overlap and include 1, the ordering of cities by point estimate should not be read as evidence that these cities truly differ from one another.
+
+## Problem 2
+
+I use daily weather data from Central Park to model maximum temperature (`tmax`) as a function of minimum temperature (`tmin`) and precipitation (`prcp`). I draw 5,000 bootstrap samples of days with replacement to estimate the distributions of $\hat{R}^2$ and $\hat{\beta}_{\mathrm{tmin}} / \hat{\beta}_{\mathrm{prcp}}$.
+
+```{r central_park_data}
+data("weather_df")
+
+central_park_df =
+  weather_df |>
+  filter(name == "CentralPark_NY") |>
+  select(tmax, tmin, prcp)
+```
+
+```{r central_park_bootstrap}
+set.seed(1)
+
+weather_bootstrap =
+  central_park_df |>
+  modelr::bootstrap(n = 5000) |>
+  mutate(
+    models = map(strap, \(df) lm(tmax ~ tmin + prcp, data = df)),
+    fit_stats = map(models, \(fit) broom::glance(fit) |> select(r.squared)),
+    coefficients = map(models, broom::tidy)) |>
+  select(.id, fit_stats, coefficients) |>
+  unnest(fit_stats) |>
+  unnest(coefficients) |>
+  filter(term %in% c("tmin", "prcp")) |>
+  select(.id, r.squared, term, estimate) |>
+  pivot_wider(names_from = term, values_from = estimate) |>
+  mutate(beta_ratio = tmin / prcp)
+```
+
