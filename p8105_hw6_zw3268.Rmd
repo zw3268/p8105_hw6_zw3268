@@ -1,0 +1,57 @@
+---
+title: "Homework 6"
+author: "Zeheng Wei (zw3268)"
+date: "2026-12-02"
+output: github_document
+---
+
+```{r setup, include = FALSE}
+library(tidyverse)
+```
+
+## Problem 1
+
+I use [The Washington Post's homicide dataset](https://github.com/washingtonpost/data-homicides) to compare closure by arrest for cases involving male and female victims. A case is coded as resolved if its disposition is `Closed by arrest`. The analysis includes cases with Black or White victims whose age and sex are known and excludes Dallas, TX, Phoenix, AZ, Kansas City, MO, and the erroneous Tulsa, AL entry.
+```{r homicide_data, message = FALSE}
+homicide_df =
+  read_csv("data/homicide-data.csv") |>
+  mutate(city_state = str_c(city, ", ", toupper(state))) |>
+  filter(
+    !(city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL")),
+    victim_race %in% c("Black", "White"),
+    victim_age != "Unknown",
+    victim_sex %in% c("Female", "Male")) |>
+  mutate(
+    resolved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age),
+    victim_race = fct_relevel(victim_race, "White"),
+    victim_sex = fct_relevel(victim_sex, "Female")) |>
+  select(city_state, resolved, victim_age, victim_race, victim_sex)
+```
+
+### Baltimore, MD
+
+```{r baltimore_model}
+baltimore_df =
+  homicide_df |>
+  filter(city_state == "Baltimore, MD")
+
+fit_logistic =
+  baltimore_df |>
+  glm(resolved ~ victim_age + victim_race + victim_sex, data = _, family = binomial())
+
+baltimore_or =
+  fit_logistic |>
+  broom::tidy() |>
+  filter(term == "victim_sexMale") |>
+  mutate(
+    OR = exp(estimate),
+    ci_lower = exp(estimate - 1.96 * std.error),
+    ci_upper = exp(estimate + 1.96 * std.error)) |>
+  select(OR, ci_lower, ci_upper)
+
+baltimore_or |>
+  knitr::kable(digits = 3)
+```
+
+Holding victim age and race fixed in Baltimore, the estimated odds of closure by arrest for cases with male victims were `r round(baltimore_or$OR, 3)` times those for cases with female victims. The 95% Wald confidence interval of `r round(baltimore_or$ci_lower, 3)` to `r round(baltimore_or$ci_upper, 3)` lies entirely below 1.
